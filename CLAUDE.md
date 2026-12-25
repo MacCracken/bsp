@@ -6,14 +6,38 @@
 
 - **Type**: Shared library — geometry foundation for games, compositors, spatial systems
 - **License**: GPL-3.0-only
-- **Language**: Cyrius (native, compiled via cycc 6.7.18)
+- **Language**: Cyrius (native, compiled via cycc 6.7.24)
 - **Version**: SemVer, single source of truth at `VERSION` (referenced
   via `version = "${file:VERSION}"` in `cyrius.cyml`)
-- **Binary contribution**: ~2KB compiled (1,397 lines across 8 modules
+- **Binary contribution**: ~2KB compiled (1,368 lines across 8 modules
   in `dist/bsp.cyr`)
-- **Status**: v1.3.2 — STABLE on Cyrius 6.7.18. **200 tests passing**,
+- **Status**: v1.3.3 — STABLE on Cyrius 6.7.24. **221 tests passing**,
   14 benchmarks, 3 fuzz harnesses (25K-iter standard gate),
   **0 undocumented public functions**, `cyrius audit` green (and gated in CI).
+
+  **1.3.3 moves the pin 6.7.18 → 6.7.24** and marks 12 small functions
+  `#inline`. The three copies of the side test that 1.3.2 wrote out are **one
+  body with three callers** again (`bsp_point_side`), and the two copies of the
+  segment crossing test are one body with two (`_seg_cross`). No answer
+  changed (3M-iteration whole-API differential). Worth knowing:
+  - **`bsp_point_side` and `_seg_cross` must stay within 64 tokens** (they have
+    61 and 58). Past that the compiler only WARNS `#inline ignored` and every
+    test stays green while the call comes back, so CI's build step fails on any
+    warning.
+  - `#inline` takes 6 parameters at most. A body that needs 8 inputs can still
+    be shared: let the callers do the first step (here the shift) and pass its
+    results. A parameter costs about 2 instructions.
+  - **Compare instructions, not ns, on a busy machine.** The bench minimum
+    moved by 30 % between runs; the instruction count of the same binary moved
+    by under 0.1 %. `perf_event_open` with `exclude_kernel` needs no root.
+  - **Callers of one body agree whatever that body does**, so a test that only
+    compares them proves nothing about it. The two merge groups in the suite
+    compute the expected answer a second way (`_floor256`, `_turn`). Of 79
+    planted faults that change an answer, 1.3.2's 200 assertions missed 56.
+  - A wrong shift cancels out mod 2^64 when the offset is a whole number of
+    units: test side code at 1/256 of a unit.
+  - `cyrius lib sync` refuses to move a pin while `lib/poison.cyr` is there
+    (undeclared on purpose). `cyrius deps` does the job and re-locks.
 
   **1.3.2 was a review / hardening / optimization sweep**: 13 defects fixed
   (2 crashes — an `fx_div` SIGFPE and a null `check_sight` flags pointer; 6
@@ -22,7 +46,7 @@
   side test, a corner seam in line of sight, blockmap columns past 32767;
   plus cell size <= 0, corrupted cell counts, and a 1-level "3-node" bench).
   The side test is inlined in `bsp_point_on_side` and `bsp_find_subsector`
-  (-32 % / -55 %) — **three copies, keep them identical**. For integer-unit
+  (-32 % / -55 %; one copy again since 1.3.3). For integer-unit
   geometry (all DOOM data) every changed function is bit-identical to 1.3.1.
   Method lessons:
   - **A differential over final booleans cannot see a 1/256 perturbation.**
@@ -71,8 +95,8 @@
   15,808 → 19,744 B. Lessons worth keeping:
   - **Declare only UNCONDITIONAL transitive includes in `[deps] stdlib`.**
     6.6.18's `alloc` pulls `poison` in under `#ifdef CYRIUS_POISON`; declaring
-    it forced it into every build (+12,656 B). `atomic`/`result` are
-    unconditional and stay declared.
+    it forced it into every build (+12,656 B). `atomic`/`result` (and since
+    1.3.3 `mmap`/`cpuid`) are unconditional and stay declared.
   - **`cyrius.lock` exists now and is committed.** `lib sync` / `deps` lock
     every `.cyr` under `lib/` RECURSIVELY — a backup dir inside `lib/` leaks
     into the lock. Regenerate the committed lock from a clean tree.
@@ -279,13 +303,13 @@ src/
 cyrius build src/lib.cyr build/bsp
 
 # Release build: eliminates unreachable functions and compacts the binary
-# (178,992 -> 19,248 B at 6.7.18). Used by release.yml.
+# (166,344 -> 8,624 B at 6.7.24). Used by release.yml.
 CYRIUS_DCE=1 cyrius build src/lib.cyr build/bsp
 
-# Test (200 assertions across 21 groups)
+# Test (221 assertions across 23 groups)
 cyrius test tests/bsp.tcyr
 
-# Benchmark (14 ops, 9–250 ns/op; harness subtracts the ~1.2us timer floor)
+# Benchmark (14 ops, 3–163 ns/op; harness subtracts the timer floor)
 cyrius build benches/bsp.bcyr build/bench && ./build/bench
 
 # Fuzz — all 3 harnesses, auto-discovered from fuzz/*.fcyr
@@ -294,10 +318,11 @@ cyrius fuzz
 cyrius build fuzz/fuzz_intersect.fcyr build/fuzz_i && ./build/fuzz_i 200000 12345
 
 # Refresh the vendored stdlib in lib/ after a pin bump (lib/ is gitignored)
-cyrius lib sync
+# and re-lock cyrius.lock
+cyrius deps
 
 # Regenerate the consumer bundle after ANY src change or version bump.
-# Writes dist/bsp.cyr (stamped from VERSION) + dist/bsp.deps (stdlib sidecar).
+# Writes dist/bsp.cyr, stamped from VERSION.
 cyrius distlib
 
 # Whole-project gate: fmt + lint + docs + tests + bench
@@ -306,7 +331,7 @@ cyrius audit
 # Consumer usage: vendor dist/bsp.cyr, or declare a cyrius.cyml git dep:
 # [deps.bsp]
 # git = "https://github.com/MacCracken/bsp"
-# tag = "1.3.2"
+# tag = "1.3.3"
 # modules = ["dist/bsp.cyr"]
 ```
 
@@ -332,7 +357,7 @@ Root files (required):
   committed; `cyrius deps --verify` checks lib/ against it)
 
 tests/:
-  bsp.tcyr — 200 assertions across 21 test groups
+  bsp.tcyr — 221 assertions across 23 test groups
 
 benches/:
   bsp.bcyr — 14 benchmarks (fx_mul through count_in_aabb)

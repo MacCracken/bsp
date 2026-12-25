@@ -3,11 +3,11 @@
 # Build + run:
 #   cyrius build programs/test_bsp.cyr build/test_bsp && ./build/test_bsp
 #
-# This is NOT the test suite. tests/bsp.tcyr is: 103 real assertions that
-# fail the build when they break. This program only PRINTS values next to
-# their expected text and always exits 0, so it cannot gate anything. It is
-# kept as a hand-runnable sanity check that the public API links and returns
-# plausible values -- e.g. when bringing up a new target or toolchain.
+# This is NOT the test suite. tests/bsp.tcyr is: its assertions fail the
+# build when they break. This program only PRINTS values next to their
+# expected text and always exits 0, so it cannot gate anything. It is kept as
+# a hand-runnable sanity check that the public API links and returns plausible
+# values -- e.g. when bringing up a new target or toolchain.
 
 include "lib/string.cyr"
 include "lib/alloc.cyr"

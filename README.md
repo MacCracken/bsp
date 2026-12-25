@@ -81,12 +81,12 @@ signed value. `>>>` binds tighter than `+`, so parenthesise over a sum.
 ## Size Target
 
 ~1–2 KB of compiled contribution to a consumer binary. Geometry is just math.
-(The standalone `build/bsp` is ~179 KB, almost entirely Cyrius prelude that a
-real consumer already links; the `CYRIUS_DCE=1` release build is ~20 KB.)
+(The standalone `build/bsp` is ~166 KB, almost entirely Cyrius prelude that a
+real consumer already links; the `CYRIUS_DCE=1` release build is ~9 KB.)
 
 ## Build & Test
 
-Requires the Cyrius toolchain pinned in `cyrius.cyml` (currently 6.7.18).
+Requires the Cyrius toolchain pinned in `cyrius.cyml` (currently 6.7.24).
 
 ```sh
 cyrius build src/lib.cyr build/bsp
@@ -95,23 +95,25 @@ cyrius fuzz
 cyrius audit
 ```
 
-200 assertions across 21 groups, 14 benchmarks, and 3 fuzz harnesses
+221 assertions across 23 groups, 14 benchmarks, and 3 fuzz harnesses
 auto-discovered from `fuzz/*.fcyr` (25,000 iterations as the standard gate;
 each takes optional `[iters] [seed]` for stress runs).
 
 ## Use It
 
-Either vendor the single-file bundle `dist/bsp.cyr` (1,397 lines, regenerate
+Either vendor the single-file bundle `dist/bsp.cyr` (1,368 lines, regenerate
 with `cyrius distlib`), or declare a git dependency in your own `cyrius.cyml`:
 
 ```toml
 [deps.bsp]
 git = "https://github.com/MacCracken/bsp"
-tag = "1.3.2"
+tag = "1.3.3"
 modules = ["dist/bsp.cyr"]
 ```
 
 The bundle imports no stdlib — it is pure geometry, and needs nothing in scope.
+Build it with Cyrius 6.7.23 or newer: an older compiler gives the same answers,
+but warns `#inline ignored` eight times and calls those helpers instead.
 
 ## License
 

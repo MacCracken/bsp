@@ -68,6 +68,7 @@ fn blockmap_init(buf, origin_x, origin_y, cell_size, cols, rows) {
 
 # Internal: floor(d / cs) for cs > 0. Integer `/` truncates toward zero, so a
 # negative d with a remainder is one cell too high; step it down.
+#inline
 fn _bm_floor_div(d, cs) {
     var q = d / cs;
     if (d < 0) {

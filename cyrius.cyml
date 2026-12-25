@@ -4,7 +4,7 @@ version = "${file:VERSION}"
 description = "BSP — Binary Space Partitioning. Spatial geometry primitives for Cyrius."
 license = "GPL-3.0-only"
 language = "cyrius"
-cyrius = "6.7.18"
+cyrius = "6.7.24"
 repository = "https://github.com/MacCracken/bsp"
 
 [build]
@@ -31,7 +31,8 @@ modules = [
 # The library itself pulls in none of these — src/*.cyr is dependency-free.
 # They exist for the harnesses: tests/bsp.tcyr (assert), benches/bsp.bcyr
 # (bench), fuzz/*.fcyr and programs/ (fmt, string, alloc, args, vec, fnptr).
-# `atomic` and `result` are transitive-only (alloc -> atomic, io -> result);
+# `atomic`, `result`, `mmap` and `cpuid` are transitive-only (alloc -> atomic,
+# io -> result, io and args -> mmap since 6.7.19, math -> cpuid since 6.7.23);
 # they must be declared anyway or `cyrius lib sync` leaves them behind at
 # whatever snapshot vendored them last — before 1.2.2 declared them, the
 # vendored lib/atomic.cyr predated the 6.3.5 pin the project was on.
@@ -41,4 +42,4 @@ modules = [
 # sets. Declaring it forces it into every build unconditionally — measured
 # at the 1.2.6 pin move: +12,656 B on the standalone build for nothing.
 [deps]
-stdlib = ["string", "alloc", "atomic", "vec", "str", "fmt", "io", "result", "syscalls", "args", "fnptr", "math", "assert", "bench"]
+stdlib = ["string", "alloc", "atomic", "vec", "str", "fmt", "io", "result", "syscalls", "mmap", "args", "fnptr", "cpuid", "math", "assert", "bench"]

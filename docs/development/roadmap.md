@@ -1,9 +1,9 @@
 # BSP Development Roadmap
 
-> **v1.3.2** — 183,088 B standalone, 19,248 B release (`CYRIUS_DCE=1`), on
-> cycc 6.7.18. 200/200 assertions across 21 groups, 14/14 benches, 3 fuzz
+> **v1.3.3** — 166,344 B standalone, 8,624 B release (`CYRIUS_DCE=1`), on
+> cycc 6.7.24. 221/221 assertions across 23 groups, 14/14 benches, 3 fuzz
 > harnesses (25K standard gate, clean at 3M stress), `cyrius audit` green,
-> 0 undocumented public functions. 1,397-line `dist/bsp.cyr` bundle.
+> 0 undocumented public functions. 1,368-line `dist/bsp.cyr` bundle.
 >
 > 1.2.3 and 1.2.4 together were the **audit arc**: seven real defects, five of
 > them silent-wrong-answer rather than crash, plus two defects in the fuzz
@@ -29,6 +29,7 @@
 | v1.3.0 | Cyrius 6.6.20 → 6.7.9, the move into the 6.7.x line. No API or behaviour change (3M-iteration differential, zero divergence); sizes unchanged to the byte. CI's missing-fuzz-harness hint repaired for 6.7.9's new exit/message |
 | v1.3.1 | Cyrius 6.7.9 → 6.7.18; no `src/` change, zero-divergence differential, −496 B. 6.7.11's write-length lint caught a dropped newline in the bench header — the 1.2.6 CI audit gate's first real catch |
 | v1.3.2 | Review / hardening / optimization sweep: 13 defects (fx_div SIGFPE + overflow past 2^55, null check_sight flags, point_seg_dist precision, unit-vector directions in ray_cast and the side test, corner seam in line of sight, blockmap >32768 cells, cell size <= 0, corrupted cell counts, a 1-level "3-node" bench). Side test inlined (find_subsector −55 %, point_on_side −32 %); count_in_aabb −53 %. Bit-identical to 1.3.1 for integer-unit geometry. 168 → 200 assertions |
+| v1.3.3 | Cyrius 6.7.18 → 6.7.24, and the performance recovery this roadmap had slotted for v1.4.x: `#inline` on 12 small functions; the three written-out copies of the side test are one body again, and so are the two of the segment crossing test. No answer changed (3M-iteration differential). 29–91 % fewer instructions per call than 1.3.2 on 6.7.18; release build 19,248 → 8,624 B. CI fails on a build warning. 200 → 221 assertions |
 
 ## Notes on the abandoned 1.2.x language-adoption plan
 
@@ -56,24 +57,26 @@ mirroring another project's sweep.
 | 3 | `: i64` return annotations on the public surface | Parse-only, ABI-identical; verify byte-identical codegen |
 | 4 | Prefix consistency | `aabb_*`, `frustum_*`, `blockmap_*`, `fx_*` and `asr` lack the `bsp_` prefix. Renaming is a **major** bump — not worth it alone, but worth bundling if a 2.0 ever happens |
 
-## v1.4.x — Performance recovery (gated on Cyrius O3)
+## Performance recovery — done (1.3.3; was slotted v1.4.x)
 
-`CYRIUS_DCE=1` now *compacts* rather than NOPing in place (true by 6.6.2, and
-still at 6.7.18): the release build drops 159,800 B of unreachable code and
-ships 19,248 B. The rest of Cyrius O3 (const-prop, dead-store elimination) is
-still upstream.
+This section waited for "Cyrius O3": dead-code removal, constant propagation
+and dead-store elimination. All three are in 6.7.24, and so is what BSP gained
+from most, `#inline` with 6 parameters and 64 tokens (6.7.23).
 
 | # | Item | Status | Detail |
 |---|------|--------|--------|
-| 1 | Wait for **Cyrius O3** real DCE | Partly landed | DCE compaction works (178,992 → 19,248 B at 6.7.18); const-prop / dead-store elimination still upstream |
-| 2 | Re-bench under O2/O3/O4 phases | Pending | bench-history per upstream phase landing |
+| 1 | Real dead-code removal | **Done** | `CYRIUS_DCE=1` removes unreachable functions, globals and literals: 166,344 → 8,624 B at 6.7.24 (178,992 → 19,248 B at 6.7.18) |
+| 2 | Constant folding and dead-store elimination, re-benched | **Done (1.3.3)** | They are the opt-in `CYRIUS_IR=3`. On BSP they buy nothing worth a flag: `fx_div` 95 → 90 instructions, `point_seg_dist` 313 → 308, every other function within 1.5 %. Same answers as the default build. The default build stays the recommendation |
 | 3 | `bsp_count_in_aabb` reloads all four box fields per entity | **Done (1.3.2)** | Bounds hoisted, test inlined: 64 entities 373 → 174 ns |
+| 4 | One side test, not three copies | **Done (1.3.3)** | `bsp_point_side` is `#inline`; `bsp_point_on_side` 173 → 110 instructions, a walk of a 64-node tree 719 → 463 against 1.3.2's copies on the same compiler |
+| 5 | One segment crossing test, not two copies | **Done (1.3.3)** | `bsp_seg_intersect` and `bsp_check_sight` share the `#inline` `_seg_cross`: a line of sight past 16 walls 3,567 → 2,655 instructions, a single test 210 → 224 |
 
 ## Future
 
 | Item | Detail |
 |------|--------|
 | DOOM-exact side test | `bsp_point_side` breaks ties to the FRONT; vanilla `R_PointOnSide` to the BACK, and pre-shifts differently. Fine for rendering; matters only if cyrius-doom ever needs demo-sync fidelity. A separate `bsp_point_side_doom` would be additive (noted in the 1.3.2 review) |
+| Ordered traversal with a visitor | `traverse.cyr` said through 1.3.2 that Cyrius had no easy function-pointer call. It has: the builtin `callptr(v, ..)` calls a function held in a variable and needs no stdlib (checked at 6.7.24). What is left is the API: front-to-back and back-to-front walks with `bsp_find_subsector`'s checks on every child reference, and whether they beat the loop each renderer writes today |
 | `bsp_bbox_visible` | Currently a placeholder that always returns 1. Either implement it against the frustum or remove it in a major bump — a permanently-true culling test is a trap |
 | Blockmap cell capacity | `BM_CELL_MAX_SEGS` = 16 is a hard cap; dense geometry hits it with valid input. 1.2.4 made the drops *reportable*, not absent. Chained or variable-width cells would remove the ceiling |
 | 3D BSP support | Currently 2D only (DOOM-style). 3D adds Z-plane partition for true 3D queries |

@@ -29,9 +29,10 @@ enum BBox {
     # subtraction is -2^51 — representable and negative — so aabb_width and
     # aabb_height still return 0 on a fresh box, and aabb_center_x now returns
     # exactly 0 instead of the -1 the asymmetric 2^31 pair produced.
-    # Stored as the MAGNITUDE only: a Cyrius enum initialiser must be a
-    # non-negative literal (`AABB_EMPTY = -1125...` is "expected number,
-    # got '-'"), so the negative seed is written `0 - AABB_EMPTY` below.
+    # Stored as the MAGNITUDE only; the negative seed is `0 - AABB_EMPTY`.
+    # One name serves both ends, so the two cannot drift apart. (An enum
+    # member had to be a non-negative literal when this was written; Cyrius
+    # 6.7.24 takes a negative one.)
     #
     # 2^50, NOT something larger. The upper bound is set by frustum.cyr, not by
     # aabb.cyr: frustum_test_aabb computes `lx = asr(LEFT - vx, 4)` and then

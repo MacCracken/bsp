@@ -7,6 +7,140 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.3.3] - 2026-12-24 — Cyrius 6.7.24, one side test again
+
+Pin move **6.7.18 → 6.7.24**, and the performance work the roadmap had put off
+until the compiler could do it. **No answer changes**: a 3,000,000-iteration
+differential over the whole public API gives the same checksums as 1.3.2.
+Nothing public is added or removed.
+
+A call costs **29–91 % fewer instructions** than in 1.3.2, depending on the
+function, and the release build is 8,624 B instead of 19,248 B.
+
+**Build this release with Cyrius 6.7.23 or newer.** An older compiler takes the
+bundle and computes the same answers, but it prints `#inline ignored` eight
+times and calls those helpers.
+
+### Changed
+
+- **Cyrius pin 6.7.18 → 6.7.24**, with the vendored stdlib and `cyrius.lock`
+  moved along (31 files, 28 before). `mmap` and `cpuid` join `[deps] stdlib`:
+  `io` and `args` include the one, `math` the other, unconditionally. They add
+  no bytes to any build.
+- **The side test is one function again.** 1.3.2 wrote `bsp_point_side`'s body
+  out in `bsp_point_on_side` and `bsp_find_subsector` as well, because a call
+  cost more than the arithmetic, and `#inline` took two parameters at most.
+  Cyrius 6.7.23 takes six and a body of 64 tokens. `bsp_point_side` is now
+  `#inline`, the other two call it, and the "change all three together" notes
+  are gone. The body was shortened to 61 tokens to fit.
+- **So is the segment crossing test.** `bsp_check_sight` tested each wall with
+  a second copy of `bsp_seg_intersect`'s arithmetic, in a helper with eight
+  parameters. Both now shift their points first and hand the six results to one
+  `#inline` body, `_seg_cross`. `bsp_check_sight` saves a call per wall: a ray
+  past 16 walls takes 2,655 instructions, against 3,567 with the copy kept and
+  everything else as it is here. `bsp_seg_intersect` pays 14 instructions for
+  it, 224 against 210.
+- **Ten more small helpers are `#inline`**: `asr`, `fx_from_int`, `fx_to_int`,
+  `fx_mul`, `fx_abs`, `fx_min`, `fx_max`, `fx_clamp`, and the internal
+  `_approx_dist` and `_bm_floor_div`. `asr` alone is called from 43 places.
+- **CI's build step fails on a compiler warning.** A side test grown past 64
+  tokens only warns: every test stays green, and each BSP node visit pays the
+  call again. The same goes for `_seg_cross` (58 tokens) and each wall. Checked
+  both ways: the step passes on this tree and fails when either body grows past
+  the limit.
+
+Instructions per call, x86_64, counted by the CPU over 100,000 calls with
+random arguments read from memory, the cost of the empty loop subtracted:
+
+| Function | 1.3.2 on 6.7.18 | 1.3.2 on 6.7.24 | 1.3.3 | against 1.3.2 on 6.7.18 |
+|---|---:|---:|---:|---:|
+| `asr` | 33 | 23 | 3 | −91 % |
+| `fx_mul` | 62 | 43 | 13 | −79 % |
+| `fx_div` | 155 | 95 | 95 | −39 % |
+| `fx_clamp` | 52 | 35 | 21 | −60 % |
+| `aabb_contains_point` | 76 | 49 | 49 | −36 % |
+| `aabb_intersects` | 105 | 62 | 62 | −41 % |
+| `aabb_merge` | 117 | 78 | 78 | −33 % |
+| `bsp_seg_intersect` | 422 | 318 | 224 | −47 % |
+| `bsp_ray_cast` | 450 | 320 | 212 | −53 % |
+| `bsp_point_seg_dist` | 684 | 497 | 313 | −54 % |
+| `bsp_check_sight`, 16 walls, none in the way | 6,364 | 4,755 | 2,655 | −58 % |
+| `bsp_point_side` | 248 | 179 | 67 | −73 % |
+| `bsp_point_on_side` | 249 | 173 | 110 | −56 % |
+| `bsp_find_subsector`, 64 nodes | 1,181 | 719 | 463 | −61 % |
+| `bsp_point_in_subsector`, 8 segments | 754 | 565 | 300 | −60 % |
+| `bsp_nearest_seg`, 16 segments | 11,449 | 8,438 | 5,494 | −52 % |
+| `bsp_count_in_aabb`, 64 entities | 3,928 | 2,795 | 2,795 | −29 % |
+| `blockmap_query_point` | 1,211 | 816 | 784 | −35 % |
+| `frustum_test_point` | 397 | 285 | 107 | −73 % |
+| `frustum_test_aabb` | 898 | 627 | 259 | −71 % |
+
+`cyrius bench` agrees in direction for all 14 benchmarks. Lowest of twenty
+alternating runs on a busy machine, in ns: `point_on_side` 23 → 10,
+`find_subsector_3node` 58 → 23, `seg_intersect_hit` 66 → 20, `ray_cast`
+66 → 19, `point_seg_dist` 81 → 21, `check_sight_8walls` 296 → 97,
+`blockmap_query` 136 → 91, `count_in_aabb_64` 216 → 163. Part of that is the
+benchmark's own `fx_from_int` arguments, which are inlined too; the table above
+does not have that share.
+
+### Fixed — documentation
+
+- `traverse.cyr`'s header said the module calls a visitor for each subsector.
+  It never did. The header now says what the module gives, which is the side
+  test and the leaf lookup, and that the caller writes the walk.
+- Two notes about compiler limits are no longer true and are corrected: an enum
+  member may be a negative literal (`aabb.cyr`), and `cyrius vet` no longer
+  reads an include out of a comment, so `lib.cyr` shows its usage line in full
+  again.
+- The assertion count in `tests/bsp.tcyr` (168), `programs/test_bsp.cyr` (103)
+  and the CI job's name (168) was behind the suite's 200. The last two no
+  longer carry a number.
+- The roadmap's performance section waited for constant folding and dead-store
+  elimination in the compiler. Cyrius has both, under the opt-in
+  `CYRIUS_IR=3`. Measured on BSP: `fx_div` 95 → 90 instructions,
+  `bsp_point_seg_dist` 313 → 308, everything else within 1.5 %, same answers.
+  Not worth a flag; the section is closed.
+- `CLAUDE.md`'s command list said `cyrius distlib` writes `dist/bsp.deps` as
+  well. It has written only `dist/bsp.cyr` since 6.6.18.
+
+### Size
+
+| Build | 1.3.2 (6.7.18) | 1.3.3 (6.7.24) |
+|---|---:|---:|
+| Release (`CYRIUS_DCE=1`) | 19,248 B | 8,624 B |
+| Standalone `build/bsp` | 183,088 B | 166,344 B |
+| `dist/bsp.cyr` | 1,397 lines | 1,368 lines |
+
+The two builds are smaller because of the compiler: 1.3.2's source gives the
+same sizes on 6.7.24.
+
+### Quality gates (on Cyrius 6.7.24)
+
+- **Tests: 200 → 221.** Two new groups, `side test: one body, three callers`
+  and `segment crossing: one body, two callers`, hold the merged tests to a
+  reference: 20,000 random nodes and 20,000 random segment pairs, each answer
+  worked out a second way, without a shift. Fixed cases pin the ends of the
+  range in which a direction is used whole (−2^24, 2^24 − 1 and 2^24, for dx
+  and for dy) and the order of the node's fields at both call sites. Three more
+  assertions cover `bsp_point_seg_dist` past a segment's end and a position
+  exactly one blockmap cell left of the origin. All 21 pass on 1.3.2's source
+  too: they guard the merge, not a bug.
+- **Whole-API differential**, 1.3.2 on 6.7.18 against 1.3.2 on 6.7.24 against
+  this source: 6 seeds × 500,000 iterations, 9 checksums each, **all
+  identical**. Also identical over 20,000 iterations with `CYRIUS_DCE=1`, with
+  `CYRIUS_IR=3`, on 6.7.18, and on aarch64 under qemu.
+- **81 planted faults** in the two merged tests, their callers and the inlined
+  helpers. The suite catches 79, and so does the differential. The other two
+  change no answer: an arithmetic shift of a value that is only compared with
+  zero, and the two range checks done in the other order. The 200 assertions of
+  1.3.2 miss 56 of the 79.
+- **Fuzz**: `cyrius fuzz` 3/3, `cyrius fuzz --poison` 3/3, and 3,000,000 stress
+  iterations (3 harnesses × 5 seeds × 200,000), 0 failures.
+- **Consumer**: cyrius-doom 0.37.0 with this bundle on 6.7.24 builds without a
+  warning and passes the same 522 assertions as with 1.3.2.
+- **Targets**: the library builds for aarch64 Linux, agnos and Windows. The
+  suite passes on aarch64 under qemu, 221/221.
+
 ## [1.3.2] - 2026-11-10 — review, hardening and optimization sweep
 
 A full review of `src/`: one pass by me and an independent second pass that
